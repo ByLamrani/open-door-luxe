@@ -178,6 +178,7 @@ const AdminPanel = () => {
   const [paySub, setPaySub] = useState("summary");
   const [logSub, setLogSub] = useState("overview");
   const [companies, setCompanies] = useState<any[]>([]);
+  const [selectedCompanyId, setSelectedCompanyId] = useState<string | null>(null);
   const [newCompany, setNewCompany] = useState({ name: "", contact_phone: "", contact_email: "", price_per_delivery: "" });
   const toggleIn = (arr: string[], set: (v: string[]) => void, v: string) =>
     set(arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
@@ -372,13 +373,14 @@ const AdminPanel = () => {
 
   const addCompany = async () => {
     if (!newCompany.name.trim()) return toast({ title: "Company name is required", variant: "destructive" });
-    const { error } = await supabase.from("delivery_companies" as any).insert({
+    const { data: addedCompany, error } = await supabase.from("delivery_companies" as any).insert({
       name: sanitizeText(newCompany.name, 120),
       contact_phone: sanitizeText(newCompany.contact_phone, 40) || null,
       contact_email: sanitizeText(newCompany.contact_email, 160) || null,
       price_per_delivery: Number(newCompany.price_per_delivery || 0),
-    });
+    } as any).select("*").single();
     if (error) return toast({ title: "Could not add company", description: error.message, variant: "destructive" });
+    if (addedCompany) setCompanies((current) => [addedCompany, ...current.filter((company) => company.id !== addedCompany.id)]);
     await logAudit("delivery_company.create", { entity: "delivery_companies", details: { name: newCompany.name } });
     setNewCompany({ name: "", contact_phone: "", contact_email: "", price_per_delivery: "" });
     refresh();
@@ -635,6 +637,7 @@ const AdminPanel = () => {
                       <th className="py-2 pr-3">{bo("Buyer")}</th>
                       <th className="py-2 pr-3">{bo("Total")}</th>
                       <th className="py-2 pr-3">{bo("Type")}</th>
+                      <th className="py-2 pr-3">{bo("Delivery company")}</th>
                       <th className="py-2 pr-3">{bo("Status")}</th>
                       <th />
                     </tr>
@@ -648,6 +651,19 @@ const AdminPanel = () => {
                         <td className="py-2 pr-3">{bo(format(o.total))}</td>
                         <td className="py-2 pr-3">
                           <Badge variant={isCod(o) ? "outline" : "default"}>{bo(isCod(o) ? "COD" : "Online")}</Badge>
+                        </td>
+                        <td className="py-2 pr-3" onClick={(e) => e.stopPropagation()}>
+                          <select
+                            className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+                            value={o.delivery_company_id ?? ""}
+                            onChange={(e) => {
+                              const company = companies.find((item) => item.id === e.target.value);
+                              updateOrder(o, { delivery_company_id: e.target.value || null, ...(company && !Number(o.shipping_cost) ? { shipping_cost: company.price_per_delivery } : {}) });
+                            }}
+                          >
+                            <option value="">{bo("— none —")}</option>
+                            {bo(companies.map((company) => <option key={company.id} value={company.id}>{bo(company.name)}</option>))}
+                          </select>
                         </td>
                         <td className="py-2 pr-3" onClick={(e) => e.stopPropagation()}>
                           <select
@@ -674,9 +690,12 @@ const AdminPanel = () => {
         const codOrders = orders.filter((o) => isCod(o) && o.status === "delivered");
         const codToCollect = codOrders.filter((o) => !o.cod_settled).reduce((a, o) => a + Number(o.due_on_delivery ?? o.total ?? 0), 0);
         const codCollected = codOrders.filter((o) => o.cod_settled).reduce((a, o) => a + Number(o.due_on_delivery ?? o.total ?? 0), 0);
+        const selectedCompany = companies.find((company) => company.id === selectedCompanyId);
+        const companyOrders = selectedCompany ? orders.filter((o) => o.delivery_company_id === selectedCompany.id) : [];
+        const companyCodOrders = companyOrders.filter((o) => isCod(o) && o.status === "delivered");
         return (
           <div>
-            <SubTabs value={logSub} onChange={setLogSub} items={[["overview", "Overview"], ["shipments", "Shipments"], ["companies", "Delivery companies"], ["finance", "Shipping finance"], ["jobs", "Shipping jobs"]]} />
+            <SubTabs value={logSub} onChange={(next) => { setLogSub(next); setSelectedCompanyId(null); }} items={[["overview", "Overview"], ["companies", "Delivery companies"], ["shipments", "Shipments"], ["finance", "Shipping finance"], ["jobs", "Shipping jobs"]]} />
             {bo(logSub === "overview" && (
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <Stat label="To prepare" value={orders.filter((o) => statusMatch(o, "processing")).length} onClick={() => goOrders("processing")} />
@@ -736,6 +755,32 @@ const AdminPanel = () => {
               </Card>
             ))}
             {bo(logSub === "companies" && (
+              selectedCompany ? (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div><h2 className="text-lg font-semibold">{bo(selectedCompany.name)}</h2><p className="text-sm text-muted-foreground">{bo("Delivery overview")}</p></div>
+                    <Button variant="outline" onClick={() => setSelectedCompanyId(null)}>{bo("Back to delivery companies")}</Button>
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    <Stat label="Shipments" value={companyOrders.length} />
+                    <Stat label="Delivered" value={companyOrders.filter((o) => o.status === "delivered").length} />
+                    <Stat label="Returned" value={companyOrders.filter((o) => o.status === "returned").length} />
+                    <Stat label="Shipping costs" value={format(sum(companyOrders, "shipping_cost"))} />
+                    <Stat label="COD to collect" value={format(companyCodOrders.filter((o) => !o.cod_settled).reduce((a, o) => a + Number(o.due_on_delivery ?? o.total ?? 0), 0))} />
+                    <Stat label="COD collected" value={format(companyCodOrders.filter((o) => o.cod_settled).reduce((a, o) => a + Number(o.due_on_delivery ?? o.total ?? 0), 0))} />
+                  </div>
+                  <Card>
+                    <CardHeader><CardTitle>{bo("Shipments")}</CardTitle></CardHeader>
+                    <CardContent className="overflow-x-auto">
+                      <table className="w-full text-sm">
+                        <thead><tr className="text-left text-xs uppercase text-muted-foreground border-b border-border"><th className="py-2 pr-3">{bo("Order")}</th><th className="py-2 pr-3">{bo("Buyer / City")}</th><th className="py-2 pr-3">{bo("Status")}</th><th className="py-2 pr-3">{bo("Shipping cost")}</th></tr></thead>
+                        <tbody>{bo(companyOrders.map((o) => <tr key={o.id} className="border-b border-border"><td className="py-2 pr-3"><Button variant="link" className="h-auto p-0" onClick={() => setSelectedOrder(o)}>{bo(o.order_id)}</Button></td><td className="py-2 pr-3">{bo(buyerName(o))}{bo(" • ")}{bo(o.shipping_info?.city || "—")}</td><td className="py-2 pr-3"><Badge variant="outline">{bo(o.status)}</Badge></td><td className="py-2 pr-3">{bo(format(Number(o.shipping_cost || 0)))}</td></tr>))}</tbody>
+                      </table>
+                      {bo(companyOrders.length === 0 && <p className="py-3 text-sm text-muted-foreground">{bo("No orders assigned to this company yet.")}</p>)}
+                    </CardContent>
+                  </Card>
+                </div>
+              ) : (
               <div className="space-y-6">
                 <Card>
                   <CardHeader><CardTitle>{bo("Add a delivery company")}</CardTitle></CardHeader>
@@ -763,6 +808,7 @@ const AdminPanel = () => {
                               {bo(co.length)}{bo(" shipments • ")}{bo(co.filter((o) => o.status === "delivered").length)}{bo(" delivered • ")}{bo(co.filter((o) => o.status === "returned").length)}{bo(" returned • owed ")}{bo(format(sum(co, "shipping_cost")))}
                             </p>
                           </div>
+                          <Button size="sm" variant="outline" onClick={() => setSelectedCompanyId(c.id)}>{bo("View delivery overview")}</Button>
                           <Button size="sm" variant="destructive" onClick={() => deleteCompany(c.id)}><Trash2 className="h-4 w-4" /></Button>
                         </div>
                       );
@@ -770,6 +816,7 @@ const AdminPanel = () => {
                   </CardContent>
                 </Card>
               </div>
+              )
             ))}
             {bo(logSub === "finance" && (
               <div className="space-y-6">
@@ -1251,7 +1298,7 @@ const AdminPanel = () => {
                     </Button>
                   )))}
                 </div>
-                <OrderFulfillment order={o} companies={companies} format={format} onStatus={(st) => { setSelectedOrder({ ...o, status: st }); refresh(); }} />
+                <OrderFulfillment order={o} companies={companies} format={format} onStatus={(st) => { setSelectedOrder({ ...o, status: st }); refresh(); }} onSaved={(patch) => { setSelectedOrder((current) => current?.id === o.id ? { ...current, ...patch } : current); refresh(); }} />
                 <div className="grid sm:grid-cols-2 gap-x-6 gap-y-2 text-sm">
                   {bo(rows.filter(([, v]) => v !== null && v !== undefined && v !== "").map(([k, v]) => (
                     <div key={k} className="border-b border-border py-1">

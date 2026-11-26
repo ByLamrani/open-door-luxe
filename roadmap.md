@@ -1,6 +1,5 @@
-- [ ] Replace BackOffice login image with a professional office scene.
-- [ ] Make EN/FR switching reversible across all BackOffice sections and dialogs.
-- [ ] Allow documented exceptions in fulfillment checks and show a dedicated view per step.
-- [ ] Organize offer targeting into aligned category, sub-category, and product tables.
-- [ ] Keep Adil exclusively under Admin without changing his access rights.
-- [ ] Verify tests and the affected BackOffice views.
+- [ ] Add selectable categories to new API connections and persist them securely.
+- [ ] Make fulfillment checklist checks optional while still saving completed steps.
+- [ ] Organize Logistics as a global overview followed by delivery companies and company-level traffic.
+- [ ] Ensure newly added delivery companies are available when assigning an order.
+- [ ] Fix the existing BackOffice language type error and verify affected flows.

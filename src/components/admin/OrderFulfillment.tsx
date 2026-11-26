@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Check, Plus, Trash2, RotateCcw } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { logAudit, sanitizeText } from "@/lib/audit";
+import { canAdvanceFulfillmentStep } from "@/lib/backofficeRules";
 
 /** Fulfilment pipeline — each stage must be completed in order. */
 export const STAGES = [
@@ -30,7 +31,7 @@ const CHECKS: Record<string, [string, string][]> = {
 
 const EXPENSE_TYPES = ["Packaging", "Fuel / transport", "Return fee", "COD fee", "Insurance", "Other"];
 
-export const OrderFulfillment = ({ order, companies, format, onStatus }: { order: any; companies: any[]; format: (n: number) => string; onStatus: (status: string) => void }) => {
+export const OrderFulfillment = ({ order, companies, format, onStatus, onSaved }: { order: any; companies: any[]; format: (n: number) => string; onStatus: (status: string) => void; onSaved?: (patch: Record<string, unknown>) => void }) => {
   const { toast } = useToast();
   const s = order.shipping_info || {};
   const blank = {
@@ -71,21 +72,26 @@ export const OrderFulfillment = ({ order, companies, format, onStatus }: { order
     const orderPatch: any = { shipping_cost: Number(next.delivery_cost || 0) + (next.expenses as any[]).reduce((a: number, e: any) => a + Number(e.amount || 0), 0) };
     if (next.delivery_company_id) orderPatch.delivery_company_id = next.delivery_company_id;
     if (status) orderPatch.status = status;
-    await supabase.from("orders").update(orderPatch).eq("id", order.id);
+    const { error: orderError } = await supabase.from("orders").update(orderPatch).eq("id", order.id);
+    if (orderError) {
+      setBusy(false);
+      return toast({ title: "Could not update order", description: orderError.message, variant: "destructive" });
+    }
     if (status) onStatus(status);
+    onSaved?.(orderPatch);
     if (event) await logAudit("order.fulfillment", { entity: "orders", entityId: order.order_id, details: { event } });
     setF({ ...next, history });
     setBusy(false);
   };
 
   const canComplete = (k: StageKey) => {
-    if (CHECKS[k]) return CHECKS[k].every(([c]) => f.steps[`${k}.${c}`]);
-    if (k === "receiver") return f.receiver.name && f.receiver.phone && f.receiver.address && f.receiver.city;
-    if (k === "courier") return !!f.delivery_company_id;
-    return true;
+    const requiredFieldsComplete = k === "receiver"
+      ? Boolean(f.receiver.name && f.receiver.phone && f.receiver.address && f.receiver.city)
+      : k === "courier" ? Boolean(f.delivery_company_id) : true;
+    return canAdvanceFulfillmentStep(requiredFieldsComplete);
   };
   const complete = (k: StageKey) => {
-    if (!canComplete(k)) return toast({ title: "Complete every field / check of this step first", variant: "destructive" });
+    if (!canComplete(k)) return toast({ title: bo("Complete the required fields for this step first"), variant: "destructive" });
     const i = STAGES.findIndex((x) => x.key === k);
     const nextStage = STAGES[i + 1]?.key ?? "done";
     persist({ ...f, stage: nextStage }, `${STAGES[i].label} — done`, STAGES[i].status);

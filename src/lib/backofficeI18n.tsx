@@ -172,6 +172,16 @@ Object.assign(FR, {
   "Account PIN": "Code PIN du compte",
   "Company name": "Nom de la société",
   "Other delivery company": "Autre société de livraison",
+  "Connection category *": "Catégorie de connexion *",
+  "Delivery company": "Société de livraison",
+  "Social Media": "Réseaux sociaux",
+  "Analytics & Ads": "Analyses et publicité",
+  "Other": "Autre",
+  "Back to delivery companies": "Retour aux sociétés de livraison",
+  "View delivery overview": "Voir l’aperçu des livraisons",
+  "Delivery overview": "Aperçu des livraisons",
+  "No orders assigned to this company yet.": "Aucune commande n’est encore attribuée à cette société.",
+  "Complete the required fields for this step first": "Complétez d’abord les champs obligatoires de cette étape",
   "Client ID": "Identifiant client",
   "Secret": "Secret",
   "Publishable key": "Clé publique",
@@ -354,8 +364,8 @@ export const bo = <T,>(value: T): T => {
   const trimmed = value.trim();
   if (FR[trimmed]) return value.replace(trimmed, FR[trimmed]) as T;
   // Dynamic counts, totals and history keep their original data, translating only known labels.
-  let result = value;
-  const escaped = keys.map((key) => key.replace(/[.*+?^${}()|[]\\]/g, "\\$&"));
+  let result: string = value;
+  const escaped = keys.map((key) => key.replace(/[.*+?^${}()|[\\]\\]/g, "\\$&"));
   const pattern = new RegExp("(?<![\\p{L}\\p{N}_])(?:" + escaped.join("|") + ")(?![\\p{L}\\p{N}_])", "gu");
   result = result.replace(pattern, (key) => FR[key] ?? key);
   return result as T;

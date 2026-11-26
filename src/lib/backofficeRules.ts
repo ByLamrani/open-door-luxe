@@ -6,3 +6,6 @@ export const isOwnerProfile = (profile: { email?: string | null }) =>
 
 export const canAdvanceFulfillment = (requiredComplete: boolean, exception: string) =>
   requiredComplete || exception.trim().length > 0;
+
+// Checklist marks are optional; only required data fields gate a fulfillment step.
+export const canAdvanceFulfillmentStep = (requiredFieldsComplete: boolean) => requiredFieldsComplete;

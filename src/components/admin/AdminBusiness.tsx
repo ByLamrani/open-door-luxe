@@ -345,18 +345,18 @@ const PRESETS: Preset[] = [
   { id: "whatsapp", name: "WhatsApp Business API", group: "Messaging", fields: [["phone_number_id", "Phone number ID"], ["business_account_id", "Business account ID"], ["access_token", "Access token", true]] },
   { id: "twilio", name: "Twilio (SMS)", group: "Messaging", fields: [["account_sid", "Account SID"], ["auth_token", "Auth token", true], ["from_number", "From number"]] },
   { id: "email_smtp", name: "Email (SMTP)", group: "Messaging", fields: [["host", "SMTP host"], ["port", "Port"], ["username", "Username"], ["password", "Password", true]] },
-  { id: "meta", name: "Facebook / Instagram", group: "Social media", fields: [["page_id", "Page ID"], ["instagram_id", "Instagram account ID"], ["access_token", "Access token", true]] },
-  { id: "tiktok", name: "TikTok", group: "Social media", fields: [["app_id", "App ID"], ["access_token", "Access token", true]] },
-  { id: "x", name: "X (Twitter)", group: "Social media", fields: [["api_key", "API key"], ["api_secret", "API secret", true], ["access_token", "Access token", true]] },
-  { id: "amana", name: "Amana", group: "Shipping", fields: [["account_id", "Account ID"], ["api_key", "API key", true], ["endpoint", "API URL"]] },
-  { id: "aramex", name: "Aramex", group: "Shipping", fields: [["account_number", "Account number"], ["username", "Username"], ["password", "Password", true], ["pin", "Account PIN", true]] },
-  { id: "dhl", name: "DHL Express", group: "Shipping", fields: [["account_number", "Account number"], ["api_key", "API key"], ["api_secret", "API secret", true]] },
-  { id: "shipping_custom", name: "Other delivery company", group: "Shipping", fields: [["company", "Company name"], ["endpoint", "API URL"], ["api_key", "API key", true]] },
+  { id: "meta", name: "Facebook / Instagram", group: "Social Media", fields: [["page_id", "Page ID"], ["instagram_id", "Instagram account ID"], ["access_token", "Access token", true]] },
+  { id: "tiktok", name: "TikTok", group: "Social Media", fields: [["app_id", "App ID"], ["access_token", "Access token", true]] },
+  { id: "x", name: "X (Twitter)", group: "Social Media", fields: [["api_key", "API key"], ["api_secret", "API secret", true], ["access_token", "Access token", true]] },
+  { id: "amana", name: "Amana", group: "Delivery company", fields: [["account_id", "Account ID"], ["api_key", "API key", true], ["endpoint", "API URL"]] },
+  { id: "aramex", name: "Aramex", group: "Delivery company", fields: [["account_number", "Account number"], ["username", "Username"], ["password", "Password", true], ["pin", "Account PIN", true]] },
+  { id: "dhl", name: "DHL Express", group: "Delivery company", fields: [["account_number", "Account number"], ["api_key", "API key"], ["api_secret", "API secret", true]] },
+  { id: "shipping_custom", name: "Other delivery company", group: "Delivery company", fields: [["company", "Company name"], ["endpoint", "API URL"], ["api_key", "API key", true]] },
   { id: "paypal", name: "PayPal", group: "Payments", fields: [["client_id", "Client ID"], ["secret", "Secret", true]] },
   { id: "stripe", name: "Stripe", group: "Payments", fields: [["publishable_key", "Publishable key"], ["secret_key", "Secret key", true]] },
   { id: "cmi", name: "CMI (Moroccan cards)", group: "Payments", fields: [["merchant_id", "Merchant ID"], ["store_key", "Store key", true]] },
-  { id: "ga4", name: "Google Analytics", group: "Analytics & ads", fields: [["measurement_id", "Measurement ID (G-…)"], ["api_secret", "API secret", true]] },
-  { id: "meta_pixel", name: "Meta Pixel", group: "Analytics & ads", fields: [["pixel_id", "Pixel ID"], ["conversions_token", "Conversions API token", true]] },
+  { id: "ga4", name: "Google Analytics", group: "Analytics & Ads", fields: [["measurement_id", "Measurement ID (G-…)"], ["api_secret", "API secret", true]] },
+  { id: "meta_pixel", name: "Meta Pixel", group: "Analytics & Ads", fields: [["pixel_id", "Pixel ID"], ["conversions_token", "Conversions API token", true]] },
   { id: "webhook", name: "Webhook", group: "Automation", fields: [["url", "Webhook URL"], ["secret", "Signing secret", true]] },
   { id: "n8n", name: "n8n / Zapier / Make", group: "Automation", fields: [["url", "Webhook URL"], ["api_key", "API key", true]] },
 ];
@@ -366,6 +366,7 @@ export const ConnectionsSection = () => {
   const [rows, setRows] = useState<any[]>([]);
   const [open, setOpen] = useState<Preset | "custom" | null>(null);
   const [label, setLabel] = useState("");
+  const [connectionCategory, setConnectionCategory] = useState("Other");
   const [vals, setVals] = useState<Record<string, string>>({});
   const [custom, setCustom] = useState<{ k: string; v: string }[]>([{ k: "", v: "" }]);
   const [customName, setCustomName] = useState("");
@@ -378,16 +379,19 @@ export const ConnectionsSection = () => {
   const load = async () => { try { const d = await call({ action: "list" }); setRows(d.rows ?? []); } catch { setRows([]); } };
   useEffect(() => { load(); }, []);
   const groups = Array.from(new Set(PRESETS.map((p) => p.group)));
+  const categories = [...groups, "Other"];
 
   const save = async () => {
     if (!label.trim()) return toast({ title: bo("Give this API a label (e.g. Aramex — Production)"), variant: "destructive" });
-    let provider: string, category: string, pub: Record<string, string> = {}, sec: Record<string, string> = {};
+    if (!connectionCategory) return toast({ title: bo("Connection category *"), variant: "destructive" });
+    let provider: string, pub: Record<string, string> = {}, sec: Record<string, string> = {};
+    const category = connectionCategory;
     if (open === "custom") {
       if (!customName.trim()) return toast({ title: bo("Give the connection a name"), variant: "destructive" });
-      provider = sanitizeText(customName, 80); category = "custom";
+      provider = sanitizeText(customName, 80);
       custom.filter((c) => c.k.trim() && c.v.trim()).forEach((c) => { sec[sanitizeText(c.k, 80)] = c.v.trim(); });
     } else if (open) {
-      provider = open.id; category = open.group;
+      provider = open.id;
       const missing = open.fields.filter(([k]) => !(vals[k] ?? "").trim());
       if (missing.length) return toast({ title: bo("Fill in every field"), description: missing.map(([, l]) => bo(l)).join(", "), variant: "destructive" });
       open.fields.forEach(([k, , secret]) => { (secret ? sec : pub)[k] = sanitizeText(vals[k], 4000); });
@@ -395,7 +399,7 @@ export const ConnectionsSection = () => {
     try { await call({ action: "create", provider, category, label: sanitizeText(label, 80), public_fields: pub, secret_fields: sec }); }
     catch (e: any) { return toast({ title: bo("Could not save"), description: e.message, variant: "destructive" }); }
     toast({ title: bo("Connection saved"), description: bo("Secret keys are encrypted and can never be read back.") });
-    setOpen(null); setLabel(""); setVals({}); setCustom([{ k: "", v: "" }]); setCustomName(""); load();
+    setOpen(null); setLabel(""); setConnectionCategory("Other"); setVals({}); setCustom([{ k: "", v: "" }]); setCustomName(""); load();
   };
   const toggle = async (r: any) => { try { await call({ action: "toggle", id: r.id }); } catch {} load(); };
   const del = async (r: any) => { if (!confirm(bo("Remove this connection?"))) return; try { await call({ action: "delete", id: r.id }); } catch {} load(); };
@@ -406,7 +410,7 @@ export const ConnectionsSection = () => {
       <Card>
         <CardHeader className="flex-row items-center justify-between">
           <CardTitle className="flex items-center gap-2"><Plug className="h-5 w-5" />{bo(" APIs & Connections")}</CardTitle>
-          <Button onClick={() => setOpen("custom")}><Plus className="h-4 w-4 mr-1" />{bo(" Set a new connection")}</Button>
+          <Button onClick={() => { setOpen("custom"); setConnectionCategory("Other"); }}><Plus className="h-4 w-4 mr-1" />{bo(" Set a new connection")}</Button>
         </CardHeader>
         <CardContent className="space-y-4">
           {bo(groups.map((g) => (
@@ -416,7 +420,7 @@ export const ConnectionsSection = () => {
                 {bo(PRESETS.filter((p) => p.group === g).map((p) => {
                   const n = rows.filter((r) => r.provider === p.id).length;
                   return (
-                    <button key={p.id} onClick={() => { setOpen(p); setVals({}); }} className="text-left border border-border rounded-lg p-3 hover:border-foreground">
+                    <button key={p.id} onClick={() => { setOpen(p); setConnectionCategory(p.group); setVals({}); }} className="text-left border border-border rounded-lg p-3 hover:border-foreground">
                       <div className="font-medium text-sm">{bo(p.name)}</div>
                       <div className="text-xs text-muted-foreground">{bo(n ? `${n} connected` : "Connect")}</div>
                     </button>
@@ -453,6 +457,7 @@ export const ConnectionsSection = () => {
           <DialogHeader><DialogTitle>{bo(open === "custom" ? "Set a new connection" : `Connect ${open ? (open as Preset).name : ""}`)}</DialogTitle></DialogHeader>
           <div className="space-y-3">
             {bo(open === "custom" && <div className="space-y-1"><Label>{bo("Platform name")}</Label><Input value={customName} onChange={(e) => setCustomName(e.target.value)} placeholder={bo("e.g. Glovo, Jumia, Odoo…")} /></div>)}
+            <div className="space-y-1"><Label>{bo("Connection category *")}</Label><select className={selectCls} value={connectionCategory} onChange={(e) => setConnectionCategory(e.target.value)}>{bo(categories.map((c) => <option key={c} value={c}>{bo(c)}</option>))}</select></div>
             <div className="space-y-1"><Label>{bo("API label *")}</Label><Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder={bo("e.g. Aramex — Production")} /><p className="text-[11px] text-muted-foreground">{bo("The name used to recognise this API key in the BackOffice.")}</p></div>
             {bo(open && open !== "custom" && open.fields.map(([k, l, secret]) => (
               <div key={k} className="space-y-1"><Label className="flex items-center gap-2">{bo(l)}{bo(secret && <Badge variant="outline" className="text-[10px]">{bo("Encrypted")}</Badge>)}</Label><Input type={secret ? "password" : "text"} autoComplete="off" value={vals[k] ?? ""} onChange={(e) => setVals({ ...vals, [k]: e.target.value })} /></div>
