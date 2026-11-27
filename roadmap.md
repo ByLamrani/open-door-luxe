@@ -3,3 +3,5 @@
 - [ ] Organize Logistics as a global overview followed by delivery companies and company-level traffic.
 - [ ] Ensure newly added delivery companies are available when assigning an order.
 - [ ] Fix the existing BackOffice language type error and verify affected flows.
+- [ ] Keep guest order tracking status-only and let signed-in customers view only their own orders.
+- [ ] Restrict direct product-image reads while preserving signed-URL display; close both reported security findings.

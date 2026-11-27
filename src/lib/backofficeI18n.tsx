@@ -173,7 +173,6 @@ Object.assign(FR, {
   "Company name": "Nom de la société",
   "Other delivery company": "Autre société de livraison",
   "Connection category *": "Catégorie de connexion *",
-  "Delivery company": "Société de livraison",
   "Social Media": "Réseaux sociaux",
   "Analytics & Ads": "Analyses et publicité",
   "Other": "Autre",

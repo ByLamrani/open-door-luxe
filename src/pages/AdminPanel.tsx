@@ -380,7 +380,8 @@ const AdminPanel = () => {
       price_per_delivery: Number(newCompany.price_per_delivery || 0),
     } as any).select("*").single();
     if (error) return toast({ title: "Could not add company", description: error.message, variant: "destructive" });
-    if (addedCompany) setCompanies((current) => [addedCompany, ...current.filter((company) => company.id !== addedCompany.id)]);
+    const companyRow = addedCompany as any;
+    if (companyRow) setCompanies((current) => [companyRow, ...current.filter((company) => company.id !== companyRow.id)]);
     await logAudit("delivery_company.create", { entity: "delivery_companies", details: { name: newCompany.name } });
     setNewCompany({ name: "", contact_phone: "", contact_email: "", price_per_delivery: "" });
     refresh();
