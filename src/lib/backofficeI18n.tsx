@@ -175,7 +175,6 @@ Object.assign(FR, {
   "Connection category *": "Catégorie de connexion *",
   "Social Media": "Réseaux sociaux",
   "Analytics & Ads": "Analyses et publicité",
-  "Other": "Autre",
   "Back to delivery companies": "Retour aux sociétés de livraison",
   "View delivery overview": "Voir l’aperçu des livraisons",
   "Delivery overview": "Aperçu des livraisons",
@@ -364,7 +363,7 @@ export const bo = <T,>(value: T): T => {
   if (FR[trimmed]) return value.replace(trimmed, FR[trimmed]) as T;
   // Dynamic counts, totals and history keep their original data, translating only known labels.
   let result: string = value;
-  const escaped = keys.map((key) => key.replace(/[.*+?^${}()|[\\]\\]/g, "\\$&"));
+  const escaped = keys.map((key) => key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   const pattern = new RegExp("(?<![\\p{L}\\p{N}_])(?:" + escaped.join("|") + ")(?![\\p{L}\\p{N}_])", "gu");
   result = result.replace(pattern, (key) => FR[key] ?? key);
   return result as T;

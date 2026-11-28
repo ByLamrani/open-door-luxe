@@ -11,10 +11,11 @@ import { useToast } from "@/hooks/use-toast";
 interface OrderData {
   order_id: string;
   status: string;
-  items: any[];
-  total: number;
   created_at: string;
-  shipping_info: {
+  is_owner: boolean;
+  items?: any[];
+  total?: number;
+  shipping_info?: {
     firstName: string;
     lastName: string;
     city: string;
@@ -51,26 +52,12 @@ const TrackOrderPage = () => {
     setSearched(true);
 
     try {
-      const { data, error } = await supabase
-        .from("orders")
-        .select("*")
-        .eq("order_id", orderId.trim().toUpperCase())
-        .maybeSingle();
+      const { data, error } = await supabase.functions.invoke("order-tracking", {
+        body: { order_id: orderId.trim().toUpperCase() },
+      });
 
       if (error) throw error;
-
-      if (data) {
-        setOrder({
-          order_id: data.order_id,
-          status: data.status,
-          items: data.items as any[],
-          total: Number(data.total),
-          created_at: data.created_at,
-          shipping_info: data.shipping_info as OrderData['shipping_info'],
-        });
-      } else {
-        setOrder(null);
-      }
+      setOrder((data?.order as OrderData | null) ?? null);
     } catch (error: any) {
       toast({
         title: "Error",
@@ -85,6 +72,17 @@ const TrackOrderPage = () => {
   // Subscribe to realtime updates when an order is loaded
   useEffect(() => {
     if (!order) return;
+
+    if (!order.is_owner) {
+      const refreshGuestStatus = async () => {
+        const { data, error } = await supabase.functions.invoke("order-tracking", {
+          body: { order_id: order.order_id },
+        });
+        if (!error && data?.order) setOrder(data.order as OrderData);
+      };
+      const timer = window.setInterval(() => { void refreshGuestStatus(); }, 30_000);
+      return () => window.clearInterval(timer);
+    }
 
     const channel = supabase
       .channel(`order-${order.order_id}`)
@@ -248,61 +246,65 @@ const TrackOrderPage = () => {
                 </div>
               </div>
 
-              {/* Shipping & Items */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {/* Shipping Info */}
-                <div className="bg-card rounded-xl border border-border p-6">
-                  <h3 className="font-display text-lg text-foreground mb-4 flex items-center gap-2">
-                    <MapPin className="w-5 h-5 text-gold" />
-                    Shipping To
-                  </h3>
-                  <p className="font-body text-foreground">
-                    {order.shipping_info.firstName} {order.shipping_info.lastName}
-                  </p>
-                  <p className="font-body text-muted-foreground">
-                    {order.shipping_info.city}, {order.shipping_info.country}
-                  </p>
-                </div>
-
-                {/* Order Summary */}
-                <div className="bg-card rounded-xl border border-border p-6">
-                  <h3 className="font-display text-lg text-foreground mb-4 flex items-center gap-2">
-                    <Package className="w-5 h-5 text-gold" />
-                    Order Summary
-                  </h3>
-                  <p className="font-body text-muted-foreground mb-2">
-                    {order.items.length} item{order.items.length > 1 ? "s" : ""}
-                  </p>
-                  <p className="font-display text-2xl text-gold">
-                    ${order.total.toFixed(2)}
-                  </p>
-                </div>
-              </div>
-
-              {/* Items List */}
-              <div className="bg-card rounded-xl border border-border p-6">
-                <h3 className="font-display text-lg text-foreground mb-4">Items in Order</h3>
-                <div className="space-y-4">
-                  {order.items.map((item: any, i: number) => (
-                    <div key={i} className="flex gap-4 items-center">
-                      <img
-                        src={item.image}
-                        alt={item.name}
-                        className="w-16 h-16 object-cover rounded-lg"
-                      />
-                      <div className="flex-1">
-                        <p className="font-body text-foreground">{item.name}</p>
-                        <p className="font-body text-sm text-muted-foreground">
-                          Qty: {item.quantity}
-                        </p>
-                      </div>
-                      <p className="font-body text-gold">
-                        ${(item.price * item.quantity).toFixed(2)}
+              {order.is_owner && (
+                <>
+                  {/* Shipping & Items */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    {/* Shipping Info */}
+                    <div className="bg-card rounded-xl border border-border p-6">
+                      <h3 className="font-display text-lg text-foreground mb-4 flex items-center gap-2">
+                        <MapPin className="w-5 h-5 text-gold" />
+                        Shipping To
+                      </h3>
+                      <p className="font-body text-foreground">
+                        {order.shipping_info?.firstName} {order.shipping_info?.lastName}
+                      </p>
+                      <p className="font-body text-muted-foreground">
+                        {order.shipping_info?.city}, {order.shipping_info?.country}
                       </p>
                     </div>
-                  ))}
-                </div>
-              </div>
+
+                    {/* Order Summary */}
+                    <div className="bg-card rounded-xl border border-border p-6">
+                      <h3 className="font-display text-lg text-foreground mb-4 flex items-center gap-2">
+                        <Package className="w-5 h-5 text-gold" />
+                        Order Summary
+                      </h3>
+                      <p className="font-body text-muted-foreground mb-2">
+                        {(order.items ?? []).length} item{(order.items ?? []).length > 1 ? "s" : ""}
+                      </p>
+                      <p className="font-display text-2xl text-gold">
+                        ${Number(order.total ?? 0).toFixed(2)}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Items List */}
+                  <div className="bg-card rounded-xl border border-border p-6">
+                    <h3 className="font-display text-lg text-foreground mb-4">Items in Order</h3>
+                    <div className="space-y-4">
+                      {(order.items ?? []).map((item: any, i: number) => (
+                        <div key={i} className="flex gap-4 items-center">
+                          <img
+                            src={item.image}
+                            alt={item.name}
+                            className="w-16 h-16 object-cover rounded-lg"
+                          />
+                          <div className="flex-1">
+                            <p className="font-body text-foreground">{item.name}</p>
+                            <p className="font-body text-sm text-muted-foreground">
+                              Qty: {item.quantity}
+                            </p>
+                          </div>
+                          <p className="font-body text-gold">
+                            ${(item.price * item.quantity).toFixed(2)}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
             </motion.div>
           )}
         </div>
