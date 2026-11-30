@@ -99,6 +99,13 @@
       "when": 1796041809097,
       "tag": "0013_limit_profile_guards_to_selected_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796043460399,
+      "tag": "0014_stock_movements_ledger",
+      "breakpoints": true
     }
   ]
 }

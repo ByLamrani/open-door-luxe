@@ -1079,6 +1079,42 @@ export type Database = {
         }
         Relationships: []
       }
+      stock_movements: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          delta: number
+          id: string
+          movement_type: string
+          new_quantity: number
+          previous_quantity: number
+          product_id: string
+          reason: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          delta: number
+          id?: string
+          movement_type: string
+          new_quantity: number
+          previous_quantity: number
+          product_id: string
+          reason?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          delta?: number
+          id?: string
+          movement_type?: string
+          new_quantity?: number
+          previous_quantity?: number
+          product_id?: string
+          reason?: string
+        }
+        Relationships: []
+      }
       subscription_payments: {
         Row: {
           amount: number

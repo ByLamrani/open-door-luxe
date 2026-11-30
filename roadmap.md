@@ -9,3 +9,6 @@
 - [x] Protect payment ownership, fixed prices, wallet credits, order fields, referral rewards, and stock changes.
 - [x] Restrict profile-photo file listings and update only the selected scan findings.
 - [ ] Add the PayPal webhook ID so verified callbacks can resume; the secure secret form was declined.
+- [ ] Lock cancellation for received orders and remove the owner from Agents while preserving admin access.
+- [ ] Add the BackOffice Stock dashboard, inventory adjustments, category views, and movement history.
+- [ ] Add Administration documents and a salary ledger synchronized with Expenses.
