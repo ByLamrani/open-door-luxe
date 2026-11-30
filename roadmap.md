@@ -8,4 +8,4 @@
 - [x] Require verified sign-in for metered AI, validate chat and tool inputs, and enforce seller-plan access.
 - [x] Protect payment ownership, fixed prices, wallet credits, order fields, referral rewards, and stock changes.
 - [x] Restrict profile-photo file listings and update only the selected scan findings.
-- [ ] Add the PayPal webhook ID securely so verified callbacks can resume; waiting for the owner to provide it.
+- [ ] Add the PayPal webhook ID so verified callbacks can resume; the secure secret form was declined.
