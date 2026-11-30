@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "npm:@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -7,11 +8,26 @@ const corsHeaders = {
 
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
   try {
-    const { query, action } = await req.json();
+    const url = Deno.env.get("SUPABASE_URL");
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    const token = req.headers.get("Authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
+    if (!url || !serviceKey || !token) return json({ error: "Sign in to search by feeling." }, 401);
+    const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { data: authData, error: authError } = await admin.auth.getUser(token);
+    if (authError || !authData.user) return json({ error: "Sign in to search by feeling." }, 401);
+    let body: unknown;
+    try { body = await req.json(); } catch { return json({ error: "Invalid request." }, 400); }
+    const input = body && typeof body === "object" ? body as Record<string, unknown> : {};
+    const query = input.query;
+    const action = input.action;
+    if (action !== "search" || typeof query !== "string" || !query.trim() || query.length > 600) {
+      return json({ error: "Enter a short feeling or mood." }, 400);
+    }
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY is not configured");
+    if (!LOVABLE_API_KEY) return json({ error: "Search is temporarily unavailable." }, 503);
 
     if (action === "search") {
       // Use AI to interpret the feeling/mood and find matching products
@@ -81,12 +97,8 @@ Respond ONLY with a JSON object (no markdown) with this structure:
       });
 
       if (!response.ok) {
-        const t = await response.text();
-        console.error("AI error:", response.status, t);
-        return new Response(JSON.stringify({ error: "AI search failed" }), {
-          status: 500,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+        console.error("Semantic search gateway returned status", response.status);
+        return json({ error: "Search is temporarily unavailable." }, response.status === 429 ? 429 : 502);
       }
 
       const data = await response.json();
@@ -108,15 +120,13 @@ Respond ONLY with a JSON object (no markdown) with this structure:
       });
     }
 
-    return new Response(JSON.stringify({ error: "Invalid action" }), {
-      status: 400,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    return json({ error: "Invalid action" }, 400);
   } catch (e) {
-    console.error("semantic-search error:", e);
-    return new Response(JSON.stringify({ error: e instanceof Error ? e.message : "Unknown error" }), {
-      status: 500,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    console.error("Semantic search failed", e instanceof Error ? e.name : "unknown");
+    return json({ error: "Search is temporarily unavailable." }, 502);
   }
 });
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+}

@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "npm:@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -7,11 +8,30 @@ const corsHeaders = {
 
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
   try {
-    const { wristSize, productName, productDescription, action } = await req.json();
+    const url = Deno.env.get("SUPABASE_URL");
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    const token = req.headers.get("Authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
+    if (!url || !serviceKey || !token) return json({ error: "Sign in to use watch advice." }, 401);
+    const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { data: authData, error: authError } = await admin.auth.getUser(token);
+    if (authError || !authData.user) return json({ error: "Sign in to use watch advice." }, 401);
+    let body: unknown;
+    try { body = await req.json(); } catch { return json({ error: "Invalid request." }, 400); }
+    const input = body && typeof body === "object" ? body as Record<string, unknown> : {};
+    const { wristSize, productName, productDescription, action } = input;
+    if (action !== "fit-check" && action !== "ask") return json({ error: "Invalid action" }, 400);
+    if (action === "ask") {
+      if (typeof input.question !== "string" || !input.question.trim() || input.question.length > 2000) return json({ error: "Enter a short question." }, 400);
+    } else if (typeof wristSize !== "number" || !Number.isFinite(wristSize) || wristSize < 5 || wristSize > 40 ||
+      typeof productName !== "string" || !productName.trim() || productName.length > 160 ||
+      (productDescription !== undefined && (typeof productDescription !== "string" || productDescription.length > 2000))) {
+      return json({ error: "Invalid watch details." }, 400);
+    }
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY is not configured");
+    if (!LOVABLE_API_KEY) return json({ error: "Watch advice is temporarily unavailable." }, 503);
 
     if (action === "fit-check") {
       const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
@@ -67,7 +87,7 @@ Be concise, professional, and luxury-oriented in tone.`
     }
 
     if (action === "ask") {
-      const { question } = await req.json();
+      const question = input.question as string;
       const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
         method: "POST",
         headers: {
@@ -104,10 +124,11 @@ Be concise, professional, and luxury-oriented in tone.`
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e) {
-    console.error("watch-horologist error:", e);
-    return new Response(JSON.stringify({ error: e instanceof Error ? e.message : "Unknown error" }), {
-      status: 500,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    console.error("Watch advice request failed", e instanceof Error ? e.name : "unknown");
+    return json({ error: "Watch advice is temporarily unavailable." }, 502);
   }
 });
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+}

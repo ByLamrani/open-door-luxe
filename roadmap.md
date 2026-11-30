@@ -5,3 +5,7 @@
 - [x] Fix the existing BackOffice language type error and verify affected flows.
 - [x] Keep guest order tracking status-only and let signed-in customers view only their own orders.
 - [x] Restrict direct product-image reads while preserving signed-URL display; close both reported security findings.
+- [x] Require verified sign-in for metered AI, validate chat and tool inputs, and enforce seller-plan access.
+- [x] Protect payment ownership, fixed prices, wallet credits, order fields, referral rewards, and stock changes.
+- [x] Restrict profile-photo file listings and update only the selected scan findings.
+- [ ] Add the PayPal webhook ID securely so verified callbacks can resume; waiting for the owner to provide it.

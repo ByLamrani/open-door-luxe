@@ -1,7 +1,7 @@
 // Modular payment provider abstraction.
 // Future providers (Stripe Connect, Adyen, etc.) implement the same interface.
 
-export type PaymentMode = "full" | "deposit_20" | "topup";
+export type PaymentMode = "full" | "deposit_20" | "topup" | "subscription";
 
 export interface PaymentLineItem {
   name: string;
@@ -17,6 +17,7 @@ export interface CreateOrderInput {
   items: PaymentLineItem[];
   totalAmount: number; // already-discounted total to charge now
   mode: PaymentMode;
+  subscriptionTier?: "buyer_pro" | "seller_pro";
   // For deposit mode, the full item price (used to compute due_on_delivery)
   fullPrice?: number;
   // Vendor split (defaults defined by provider)

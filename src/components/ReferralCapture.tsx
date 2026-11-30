@@ -41,24 +41,10 @@ const ReferralCapture = () => {
       const stored = getStoredReferral();
       if (!user || !stored) return;
 
-      const { data: me } = await supabase
-        .from("profiles")
-        .select("id, referred_by, referral_code")
-        .eq("user_id", user.id)
-        .maybeSingle();
-
-      // Already attributed, or user is trying to use their own code
-      if (!me || me.referred_by || me.referral_code === stored.code) return;
-
-      const { data: inviterId } = await supabase.rpc("resolve_referral_code", { _code: stored.code });
-
-      if (!inviterId || inviterId === user.id) return;
-
-
-      await supabase
-        .from("profiles")
-        .update({ referred_by: inviterId as string, referred_product_id: stored.productId ?? null })
-        .eq("user_id", user.id);
+      await supabase.rpc("claim_referral_code" as any, {
+        _code: stored.code,
+        _product_id: stored.productId ?? null,
+      } as any);
     };
     attach();
   }, [user]);

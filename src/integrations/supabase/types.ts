@@ -457,12 +457,14 @@ export type Database = {
           discount_amount: number | null
           due_on_delivery: number | null
           id: string
+          inventory_consumed: boolean
           items: Json
           order_id: string
           payment_method: string
           paypal_capture_id: string | null
           paypal_order_id: string | null
           platform_fee: number | null
+          referral_processed: boolean
           shipping_cost: number
           shipping_info: Json
           status: string
@@ -481,12 +483,14 @@ export type Database = {
           discount_amount?: number | null
           due_on_delivery?: number | null
           id?: string
+          inventory_consumed?: boolean
           items: Json
           order_id: string
           payment_method: string
           paypal_capture_id?: string | null
           paypal_order_id?: string | null
           platform_fee?: number | null
+          referral_processed?: boolean
           shipping_cost?: number
           shipping_info: Json
           status?: string
@@ -505,12 +509,14 @@ export type Database = {
           discount_amount?: number | null
           due_on_delivery?: number | null
           id?: string
+          inventory_consumed?: boolean
           items?: Json
           order_id?: string
           payment_method?: string
           paypal_capture_id?: string | null
           paypal_order_id?: string | null
           platform_fee?: number | null
+          referral_processed?: boolean
           shipping_cost?: number
           shipping_info?: Json
           status?: string
@@ -1336,10 +1342,48 @@ export type Database = {
         Args: { _months?: number; _tier: string }
         Returns: Json
       }
+      award_referral_rewards_for_order: {
+        Args: { _order_uuid: string }
+        Returns: number
+      }
+      claim_referral_code: {
+        Args: { _code: string; _product_id?: string }
+        Returns: Json
+      }
+      complete_subscription_payment: {
+        Args: {
+          _actual_amount: number
+          _capture_id: string
+          _currency: string
+          _payment_id: string
+        }
+        Returns: Json
+      }
+      complete_wallet_topup: {
+        Args: {
+          _actual_amount: number
+          _capture_id: string
+          _currency: string
+          _topup_id: string
+        }
+        Returns: Json
+      }
       consume_inventory: { Args: { _items: Json }; Returns: undefined }
+      consume_inventory_for_order: {
+        Args: { _order_id: string }
+        Returns: undefined
+      }
       credit_wallet_from_topup: {
         Args: { _amount: number; _topup_id: string; _user: string }
         Returns: undefined
+      }
+      debit_own_wallet: {
+        Args: {
+          _amount: number
+          _description?: string
+          _transaction_type: string
+        }
+        Returns: Json
       }
       expire_old_listings: { Args: never; Returns: undefined }
       has_role: {
@@ -1364,6 +1408,10 @@ export type Database = {
       }
       process_referral_rewards: {
         Args: { _order_id: string; _product_ids: string[]; _unit_count: number }
+        Returns: Json
+      }
+      purchase_subscription_with_wallet: {
+        Args: { _tier: string }
         Returns: Json
       }
       resolve_referral_code: { Args: { _code: string }; Returns: string }

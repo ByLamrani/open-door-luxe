@@ -1,4 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { validateChatMessages } from "../_shared/paymentSecurity.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -7,11 +9,25 @@ const corsHeaders = {
 
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
   try {
-    const { messages } = await req.json();
+    const url = Deno.env.get("SUPABASE_URL");
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    const token = req.headers.get("Authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
+    if (!url || !serviceKey || !token) return json({ error: "Sign in to use Nova." }, 401);
+    const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { data: authData, error: authError } = await admin.auth.getUser(token);
+    if (authError || !authData.user) return json({ error: "Sign in to use Nova." }, 401);
+
+    let body: unknown;
+    try { body = await req.json(); } catch { return json({ error: "Invalid request." }, 400); }
+    const messages = body && typeof body === "object"
+      ? validateChatMessages((body as Record<string, unknown>).messages)
+      : null;
+    if (!messages) return json({ error: "Invalid chat messages." }, 400);
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY is not configured");
+    if (!LOVABLE_API_KEY) return json({ error: "Nova is temporarily unavailable." }, 503);
 
     const systemPrompt = `You are Nova, the helpful customer support assistant for "Lamra Lux" - a luxury e-commerce store specializing in premium self-care products, fragrances, air diffusers, and watches.
 
@@ -62,22 +78,19 @@ Keep responses concise and helpful. If you don't know something specific about a
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
-      const t = await response.text();
-      console.error("AI gateway error:", response.status, t);
-      return new Response(JSON.stringify({ error: "AI gateway error" }), {
-        status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      console.error("Chat gateway returned status", response.status);
+      return json({ error: "Nova is temporarily unavailable." }, 502);
     }
 
     return new Response(response.body, {
       headers: { ...corsHeaders, "Content-Type": "text/event-stream" },
     });
   } catch (e) {
-    console.error("chat error:", e);
-    return new Response(JSON.stringify({ error: e instanceof Error ? e.message : "Unknown error" }), {
-      status: 500,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    console.error("Chat request failed", e instanceof Error ? e.name : "unknown");
+    return json({ error: "Nova is temporarily unavailable." }, 500);
   }
 });
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+}

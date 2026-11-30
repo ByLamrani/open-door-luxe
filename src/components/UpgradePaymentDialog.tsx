@@ -29,13 +29,7 @@ const UpgradePaymentDialog = ({ open, onOpenChange, tier, amount, onActivated }:
       .then(({ data }) => setWalletBalance(Number(data?.balance ?? 0)));
   }, [open, user]);
 
-  const activate = async (paymentRef?: string) => {
-    const { error } = await supabase.rpc("activate_subscription" as any, { _tier: tier, _months: 1 });
-    if (error) throw error;
-    await supabase.from("subscription_payments" as any).insert({
-      user_id: user!.id, tier, amount, status: "completed",
-      paypal_capture_id: paymentRef ?? null,
-    });
+  const activate = async () => {
     toast({ title: "Subscription activated 🎉", description: `Lamra Lux Club ${tier === "seller_pro" ? "Pro" : ""} is now active.` });
     onActivated?.();
     onOpenChange(false);
@@ -49,13 +43,9 @@ const UpgradePaymentDialog = ({ open, onOpenChange, tier, amount, onActivated }:
     }
     setBusy(true);
     try {
-      const { data: w } = await supabase.from("wallets").select("id, balance").eq("user_id", user.id).single();
-      await supabase.from("wallets").update({ balance: Number(w!.balance) - amount }).eq("user_id", user.id);
-      await supabase.from("wallet_transactions").insert({
-        wallet_id: w!.id, amount: -amount, transaction_type: "subscription",
-        description: `Lamra Lux Club ${tier} (1 month)`,
-      });
-      await activate("wallet");
+      const { data, error } = await supabase.rpc("purchase_subscription_with_wallet" as any, { _tier: tier } as any);
+      if (error || (data as any)?.success !== true) throw error ?? new Error("Subscription payment failed");
+      await activate();
     } catch (e: any) {
       toast({ title: "Error", description: e.message, variant: "destructive" });
     } finally { setBusy(false); }
@@ -70,8 +60,6 @@ const UpgradePaymentDialog = ({ open, onOpenChange, tier, amount, onActivated }:
       if (error) throw error;
       if (data?.url) {
         window.location.href = data.url;
-      } else if (data?.activated) {
-        await activate("stripe-test");
       } else {
         throw new Error(data?.error || "Stripe checkout unavailable");
       }
@@ -143,10 +131,11 @@ const UpgradePaymentDialog = ({ open, onOpenChange, tier, amount, onActivated }:
                 currency: "USD",
                 items: [{ name: `Lamra Lux Club ${tier} (1 month)`, amount, quantity: 1 }],
                 totalAmount: amount,
-                mode: "topup",
+                mode: "subscription",
+                subscriptionTier: tier,
               })}
               onApproved={async (r) => {
-                if (r.status === "COMPLETED") await activate(r.captureId);
+                if (r.status === "COMPLETED") await activate();
                 else toast({ title: "Payment pending", description: "Activation will follow capture." });
               }}
               onError={(e) => toast({ title: "PayPal error", description: String((e as any)?.message || e), variant: "destructive" })}
