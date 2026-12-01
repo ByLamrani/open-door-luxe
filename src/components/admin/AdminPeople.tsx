@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Plus, Trash2, FileText, ChevronRight } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { logAudit, sanitizeText } from "@/lib/audit";
+import { shouldListAsAgent } from "@/lib/backofficeRules";
 
 /* ---------- Permission catalogues ---------- */
 export type Level = "none" | "view" | "manage";
@@ -123,7 +124,7 @@ export const AgentsSection = ({ profiles, roles, perms, callAdminUsers, refresh,
   const [p, setP] = useState<any>(defaultAgentPerms());
   const [edit, setEdit] = useState<any | null>(null);
   const agentIds = new Set([...roles.filter((r) => r.role === "admin" || r.role === "moderator").map((r) => r.user_id), ...perms.filter((x) => x.kind === "agent").map((x) => x.user_id)]);
-  const agents = profiles.filter((x) => agentIds.has(x.user_id));
+  const agents = profiles.filter((x) => agentIds.has(x.user_id) && shouldListAsAgent(x, roles.find((r) => r.user_id === x.user_id)?.role));
   const roleOf = (id: string) => (roles.some((r) => r.user_id === id && r.role === "admin") ? "admin" : "moderator");
 
   const create = async () => {

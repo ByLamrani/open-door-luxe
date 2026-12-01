@@ -15,6 +15,7 @@ import {
   FileText,
   Download,
   Package,
+  Boxes,
   Truck,
   CreditCard,
   Users,
@@ -42,10 +43,11 @@ import { catalog } from "@/data/catalog";
 import { products as staticProducts } from "@/data/products";
 import { ImagePlus, ChevronRight } from "lucide-react";
 import { AgentsSection, UsersSection, HistorySection } from "@/components/admin/AdminPeople";
-import { ProductsSection, OfferTargets, ExpensesSection, ConnectionsSection, AdminOwnerPanel, CompanyPanel, useInventory } from "@/components/admin/AdminBusiness";
+import { ProductsSection, OfferTargets, ExpensesSection, ConnectionsSection, AdminOwnerPanel, CompanyPanel, StockSection, AdminDocumentsPanel, AdminSalariesPanel, useInventory } from "@/components/admin/AdminBusiness";
 import { Receipt, Plug } from "lucide-react";
 import { OrderFulfillment } from "@/components/admin/OrderFulfillment";
 import { bo, useBackofficeLang } from "@/lib/backofficeI18n";
+import { isOrderCancellationAllowed } from "@/lib/backofficeRules";
 
 const CATEGORIES = Array.from(new Set(catalog.flatMap((c) => c.items.map((i) => i.category))));
 const subcategoriesOf = (cat: string) =>
@@ -70,6 +72,7 @@ type Tab =
   | "logistics"
   | "payments"
   | "products"
+  | "stock"
   | "offers"
   | "clients"
   | "users"
@@ -82,6 +85,7 @@ type Tab =
 const TABS: { id: Tab; label: string; icon: any; perm: string }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard, perm: "overview" },
   { id: "products", label: "Products", icon: Package, perm: "products" },
+  { id: "stock", label: "Stock", icon: Boxes, perm: "stock" },
   { id: "payments", label: "Payments", icon: CreditCard, perm: "payments" },
   { id: "offers", label: "Special Offers", icon: Sparkles, perm: "offers" },
   { id: "orders", label: "Orders", icon: ShoppingCart, perm: "orders" },
@@ -109,7 +113,7 @@ const AdminPanel = () => {
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
   const [tab, setTab] = useState<Tab>("overview");
   const { lang: boLang, setLang: setBoLang } = useBackofficeLang();
-  const [adminSub, setAdminSub] = useState<"admin" | "company" | "agents">("admin");
+  const [adminSub, setAdminSub] = useState<"admin" | "company" | "agents" | "documents" | "salaries">("admin");
   const { inventory, reloadInventory } = useInventory();
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -235,7 +239,7 @@ const AdminPanel = () => {
   };
 
   const myPerms = permRows.find((r) => r.user_id === user?.id && r.kind === "agent")?.permissions;
-  const visibleTabs = TABS.filter((t) => !myPerms?.sections || (myPerms.sections[t.perm] ?? "none") !== "none");
+  const visibleTabs = isAdmin ? TABS : TABS.filter((t) => !myPerms?.sections || (myPerms.sections[t.perm] ?? "none") !== "none");
 
   const stats = useMemo(() => {
     const revenue = orders.reduce((a, o) => a + Number(o.total || 0), 0);
@@ -354,6 +358,9 @@ const AdminPanel = () => {
   };
 
   const setOrderStatus = async (o: any, status: string) => {
+    if (status === "cancelled" && !isOrderCancellationAllowed(o.status)) {
+      return toast({ title: bo("Orders already received by customers cannot be cancelled."), variant: "destructive" });
+    }
     setBusy(o.id);
     const { error } = await supabase.from("orders").update({ status }).eq("id", o.id);
     setBusy(null);
@@ -673,7 +680,7 @@ const AdminPanel = () => {
                             disabled={busy === o.id}
                             onChange={(e) => setOrderStatus(o, e.target.value)}
                           >
-                            {bo([...ORDER_STATUSES, "cancelled"].map((s) => <option key={s} value={s}>{bo(s)}</option>))}
+                            {bo([...ORDER_STATUSES, "cancelled"].map((s) => <option key={s} value={s} disabled={s === "cancelled" && !isOrderCancellationAllowed(o.status)}>{bo(s)}</option>))}
                           </select>
                         </td>
                         <td className="py-2"><ChevronRight className="h-4 w-4 text-muted-foreground" /></td>
@@ -960,6 +967,9 @@ const AdminPanel = () => {
         );
       }
 
+      case "stock":
+        return <StockSection products={products} inventory={inventory} onInventoryChanged={reloadInventory} format={format} />;
+
       case "products":
         return <ProductsSection products={products} inventory={inventory} refresh={() => { refresh(); reloadInventory(); }} format={format} />;
 
@@ -1121,13 +1131,15 @@ const AdminPanel = () => {
         return (
           <div className="space-y-4">
             <div className="flex gap-2">
-              {bo((["admin", "company", "agents"] as const).map((k) => (
-                <Chip key={k} active={adminSub === k} onClick={() => setAdminSub(k)}>{bo(k === "admin" ? "Admin" : k === "company" ? "Company" : "Agents")}</Chip>
+              {bo((["admin", "company", "agents", "documents", "salaries"] as const).map((k) => (
+                <Chip key={k} active={adminSub === k} onClick={() => setAdminSub(k)}>{bo(k === "admin" ? "Admin" : k === "company" ? "Company" : k === "agents" ? "Agents" : k === "documents" ? "Documents & invoices" : "Salaries")}</Chip>
               )))}
             </div>
             {bo(adminSub === "admin" && <AdminOwnerPanel profiles={profiles} orders={orders} inventory={inventory} format={format} />)}
             {bo(adminSub === "company" && <CompanyPanel />)}
             {bo(adminSub === "agents" && <AgentsSection profiles={profiles} roles={roles} perms={permRows} callAdminUsers={callAdminUsers} refresh={refresh} format={format} currentUserId={user?.id} />)}
+            {bo(adminSub === "documents" && <AdminDocumentsPanel orders={orders} format={format} />)}
+            {bo(adminSub === "salaries" && <AdminSalariesPanel format={format} />)}
           </div>
         );
 
@@ -1294,7 +1306,7 @@ const AdminPanel = () => {
                 </DialogHeader>
                 <div className="flex flex-wrap gap-2">
                   {bo([...ORDER_STATUSES, "cancelled"].map((st) => (
-                    <Button key={st} size="sm" variant={o.status === st ? "default" : "outline"} disabled={busy === o.id} onClick={() => setOrderStatus(o, st)}>
+                    <Button key={st} size="sm" variant={o.status === st ? "default" : "outline"} disabled={busy === o.id || (st === "cancelled" && !isOrderCancellationAllowed(o.status))} title={st === "cancelled" && !isOrderCancellationAllowed(o.status) ? bo("Orders already received by customers cannot be cancelled.") : undefined} onClick={() => setOrderStatus(o, st)}>
                       {bo(st)}
                     </Button>
                   )))}
