@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Plus, Trash2, ImagePlus, Loader2, ChevronRight, Plug, Eye, EyeOff, Crown } from "lucide-react";
+import { Plus, Minus, Trash2, ImagePlus, Loader2, ChevronRight, Plug, Eye, EyeOff, Crown, Boxes, ArrowDown, ArrowUp, Printer, FileText } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { logAudit, sanitizeText } from "@/lib/audit";
 import { catalog } from "@/data/catalog";
@@ -500,7 +500,7 @@ export const AdminOwnerPanel = ({ profiles, orders, inventory, format }: { profi
       <Card>
         <CardHeader><CardTitle className="flex items-center gap-2"><Crown className="h-5 w-5" />{bo(" Admin")}</CardTitle></CardHeader>
         <CardContent className="text-sm space-y-1">
-          <p className="font-medium">{bo(owner?.full_name || "Adil Lamrani")} <Badge className="ml-1">{bo("Owner — cannot be removed")}</Badge></p>
+          <p className="font-medium">{bo(owner?.full_name || "Adil Lamrani")} <Badge className="ml-1">{bo("Owner — cannot be removed")}</Badge> <Badge variant="outline">{bo("Full access")}</Badge></p>
           <p className="text-muted-foreground">{bo(OWNER_EMAIL)}{bo(owner?.phone ? ` • ${owner.phone}` : "")}{bo(owner?.city ? ` • ${owner.city}` : "")}</p>
         </CardContent>
       </Card>
@@ -584,3 +584,176 @@ export const useInventory = () => {
   useEffect(() => { load(); }, []);
   return useMemo(() => ({ inventory: inv, reloadInventory: load }), [inv]);
 };
+
+/* ---------------- Stock management ---------------- */
+export const StockSection = ({ products, inventory, onInventoryChanged, format }: {
+  products: any[]; inventory: any[]; onInventoryChanged: () => Promise<unknown> | unknown; format: (n: number) => string;
+}) => {
+  const { toast } = useToast();
+  const [view, setView] = useState("overview");
+  const [search, setSearch] = useState("");
+  const [saving, setSaving] = useState<string | null>(null);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [movements, setMovements] = useState<any[]>([]);
+
+  useEffect(() => {
+    setDrafts(Object.fromEntries(products.map((product) => [
+      product.id,
+      String(inventory.find((row) => row.product_id === product.id)?.quantity ?? 0),
+    ])));
+  }, [products, inventory]);
+
+  const loadMovements = async () => {
+    const { data, error } = await supabase.from("stock_movements").select("*").order("created_at", { ascending: false }).limit(200);
+    if (error) return toast({ title: bo("Could not load stock movements"), description: error.message, variant: "destructive" });
+    setMovements(data ?? []);
+  };
+
+  useEffect(() => {
+    void loadMovements();
+    // Load once when the Stock section opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const rows = products.map((product) => {
+    const stock = inventory.find((entry) => entry.product_id === product.id);
+    return { product, stock, quantity: Number(stock?.quantity ?? 0), buyingPrice: Number(stock?.buying_price ?? 0) };
+  });
+  const lowRows = rows.filter((row) => row.quantity <= 5);
+  const totalUnits = rows.reduce((sum, row) => sum + row.quantity, 0);
+  const stockCost = rows.reduce((sum, row) => sum + row.quantity * row.buyingPrice, 0);
+  const retailValue = rows.reduce((sum, row) => sum + row.quantity * Number(row.product.price ?? 0), 0);
+  const categoryRows = Object.entries(rows.reduce<Record<string, { units: number; cost: number; retail: number }>>((result, row) => {
+    const category = clusterOfProduct(row.product.category, row.product.subcategory) || row.product.category || "Uncategorized";
+    result[category] ??= { units: 0, cost: 0, retail: 0 };
+    result[category].units += row.quantity;
+    result[category].cost += row.quantity * row.buyingPrice;
+    result[category].retail += row.quantity * Number(row.product.price ?? 0);
+    return result;
+  }, {})).map(([category, totals]) => ({ category, ...totals }));
+
+  const saveQuantity = async (row: typeof rows[number], raw: string | number) => {
+    const requested = Number(raw);
+    if (!Number.isFinite(requested) || requested < 0) {
+      return toast({ title: bo("Enter a valid stock quantity"), variant: "destructive" });
+    }
+    const quantity = Math.floor(requested);
+    if (quantity === row.quantity) {
+      setDrafts((current) => ({ ...current, [row.product.id]: String(quantity) }));
+      return;
+    }
+    setSaving(row.product.id);
+    const { error } = await supabase.from("product_inventory").upsert({
+      product_id: row.product.id,
+      quantity,
+      buying_price: row.buyingPrice,
+      updated_at: new Date().toISOString(),
+    });
+    if (error) {
+      setSaving(null);
+      return toast({ title: bo("Could not update stock"), description: error.message, variant: "destructive" });
+    }
+    await logAudit("stock.adjust", { entity: "product_inventory", entityId: row.product.id, details: { from: row.quantity, to: quantity } });
+    setDrafts((current) => ({ ...current, [row.product.id]: String(quantity) }));
+    await onInventoryChanged();
+    await loadMovements();
+    setSaving(null);
+  };
+
+  const filteredRows = rows.filter((row) => `${row.product.name} ${row.product.category ?? ""} ${row.product.subcategory ?? ""}`.toLowerCase().includes(search.toLowerCase()));
+  const productName = (id: string) => products.find((product) => product.id === id)?.name ?? id;
+  const Stat = ({ label, value }: { label: string; value: string | number }) => (
+    <Card><CardContent className="pt-5"><p className="text-xs uppercase tracking-wide text-muted-foreground">{bo(label)}</p><p className="mt-1 text-xl font-bold">{bo(value)}</p></CardContent></Card>
+  );
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap gap-2">
+        {bo(([ ["overview", "Stock overview"], ["inventory", "Inventory"], ["low", "Low stock"], ["movements", "Movements"], ["categories", "Categories"] ] as [string, string][]).map(([key, label]) => (
+          <Chip key={key} active={view === key} onClick={() => setView(key)}>{bo(label)}</Chip>
+        )))}
+      </div>
+
+      {bo(view === "overview" && <div className="space-y-5">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <Stat label="Products tracked" value={rows.length} />
+          <Stat label="Units in stock" value={totalUnits} />
+          <Stat label="Stock cost value" value={format(stockCost)} />
+          <Stat label="Retail value" value={format(retailValue)} />
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Button variant="outline" className="h-auto justify-between py-4" onClick={() => setView("low")}>
+            <span className="text-left"><span className="block font-semibold">{bo("Low-stock items")}</span><span className="text-xs text-muted-foreground">{bo("At or below 5 units")}</span></span>
+            <Badge variant="outline">{bo(lowRows.length)}</Badge>
+          </Button>
+          <Button variant="outline" className="h-auto justify-between py-4" onClick={() => setView("low")}>
+            <span className="text-left"><span className="block font-semibold">{bo("Out of stock")}</span><span className="text-xs text-muted-foreground">{bo("Products with zero units")}</span></span>
+            <Badge variant="destructive">{bo(rows.filter((row) => row.quantity === 0).length)}</Badge>
+          </Button>
+        </div>
+        <Card>
+          <CardHeader><CardTitle className="flex items-center gap-2"><Boxes className="h-5 w-5" />{bo("Recent stock movements")}</CardTitle></CardHeader>
+          <CardContent className="space-y-2">
+            {bo(movements.slice(0, 5).map((movement) => <MovementRow key={movement.id} movement={movement} name={productName(movement.product_id)} />))}
+            {bo(movements.length === 0 && <p className="text-sm text-muted-foreground">{bo("No stock movements yet.")}</p>)}
+          </CardContent>
+        </Card>
+      </div>)}
+
+      {bo(view === "inventory" && <Card>
+        <CardHeader className="gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle>{bo("Inventory (")}{bo(products.length)}{bo(")")}</CardTitle>
+          <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={bo("Search products…")} className="sm:max-w-xs" />
+        </CardHeader>
+        <CardContent className="overflow-x-auto">
+          <table className="w-full min-w-[900px] text-sm">
+            <thead><tr className="border-b border-border text-left text-xs uppercase text-muted-foreground"><th className="py-2 pr-3">{bo("Product")}</th><th className="pr-3">{bo("Category")}</th><th className="pr-3">{bo("Quantity")}</th><th className="pr-3">{bo("Buying price")}</th><th className="pr-3">{bo("Selling price")}</th><th className="pr-3">{bo("Margin per item")}</th><th>{bo("Stock value")}</th></tr></thead>
+            <tbody>{bo(filteredRows.map((row) => (
+              <tr key={row.product.id} className="border-b border-border/60">
+                <td className="py-2 pr-3"><div className="flex items-center gap-2">{bo(row.product.image && <img src={row.product.image} alt="" className="h-9 w-9 rounded object-cover" />)}<span className="font-medium">{bo(row.product.name)}</span></div></td>
+                <td className="pr-3">{bo(clusterOfProduct(row.product.category, row.product.subcategory) || row.product.category || "—")}</td>
+                <td className="pr-3"><div className="flex items-center gap-1"><Button variant="outline" size="icon" className="h-8 w-8" aria-label={bo("Decrease stock")} disabled={saving === row.product.id || row.quantity === 0} onClick={() => void saveQuantity(row, Math.max(0, Number(drafts[row.product.id] ?? row.quantity) - 1))}><Minus className="h-3 w-3" /></Button><Input aria-label={bo("Quantity")} type="number" min="0" step="1" className="h-8 w-20 text-center" value={drafts[row.product.id] ?? String(row.quantity)} disabled={saving === row.product.id} onChange={(event) => setDrafts((current) => ({ ...current, [row.product.id]: event.target.value }))} onBlur={(event) => void saveQuantity(row, event.target.value)} onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()} /><Button variant="outline" size="icon" className="h-8 w-8" aria-label={bo("Increase stock")} disabled={saving === row.product.id} onClick={() => void saveQuantity(row, Number(drafts[row.product.id] ?? row.quantity) + 1)}><Plus className="h-3 w-3" /></Button></div></td>
+                <td className="pr-3">{bo(format(row.buyingPrice))}</td><td className="pr-3">{bo(format(Number(row.product.price ?? 0)))}</td><td className="pr-3">{bo(format(Number(row.product.price ?? 0) - row.buyingPrice))}</td><td>{bo(format(row.quantity * row.buyingPrice))}</td>
+              </tr>
+            )))}</tbody>
+          </table>
+          {bo(filteredRows.length === 0 && <p className="py-4 text-sm text-muted-foreground">{bo("No products found.")}</p>)}
+        </CardContent>
+      </Card>)}
+
+      {bo(view === "low" && <Card>
+        <CardHeader><CardTitle>{bo("Low-stock items (quantity ≤ 5)")}</CardTitle></CardHeader>
+        <CardContent className="space-y-2">
+          {bo(lowRows.map((row) => <div key={row.product.id} className="flex flex-wrap items-center justify-between gap-3 border border-border rounded-md p-3">
+            <div className="flex items-center gap-3">{bo(row.product.image && <img src={row.product.image} alt="" className="h-10 w-10 rounded object-cover" />)}<div><p className="font-medium">{bo(row.product.name)}</p><p className="text-xs text-muted-foreground">{bo(row.quantity === 0 ? "Out of stock" : "Quantity")}{bo(row.quantity === 0 ? "" : `: ${row.quantity}`)}</p></div></div>
+            <Button size="sm" variant="outline" disabled={saving === row.product.id} onClick={() => void saveQuantity(row, row.quantity + 5)}><Plus className="mr-1 h-4 w-4" />{bo("Restock +5")}</Button>
+          </div>))}
+          {bo(lowRows.length === 0 && <p className="text-sm text-muted-foreground">{bo("No low-stock products.")}</p>)}
+        </CardContent>
+      </Card>)}
+
+      {bo(view === "movements" && <Card>
+        <CardHeader className="flex-row items-center justify-between"><CardTitle>{bo("Stock movements")}</CardTitle><Button size="sm" variant="outline" onClick={() => void loadMovements()}>{bo("Refresh")}</Button></CardHeader>
+        <CardContent className="space-y-2">
+          {bo(movements.map((movement) => <MovementRow key={movement.id} movement={movement} name={productName(movement.product_id)} />))}
+          {bo(movements.length === 0 && <p className="text-sm text-muted-foreground">{bo("No stock movements yet.")}</p>)}
+        </CardContent>
+      </Card>)}
+
+      {bo(view === "categories" && <Card>
+        <CardHeader><CardTitle>{bo("Stock by category")}</CardTitle></CardHeader>
+        <CardContent className="overflow-x-auto"><table className="w-full min-w-[540px] text-sm">
+          <thead><tr className="border-b border-border text-left text-xs uppercase text-muted-foreground"><th className="py-2">{bo("Category")}</th><th>{bo("Units in stock")}</th><th>{bo("Stock cost value")}</th><th>{bo("Retail value")}</th></tr></thead>
+          <tbody>{bo(categoryRows.map((row) => <tr key={row.category} className="border-b border-border/60"><td className="py-2 font-medium">{bo(row.category)}</td><td>{bo(row.units)}</td><td>{bo(format(row.cost))}</td><td>{bo(format(row.retail))}</td></tr>))}</tbody>
+        </table>{bo(categoryRows.length === 0 && <p className="py-4 text-sm text-muted-foreground">{bo("No stock set for products yet.")}</p>)}</CardContent>
+      </Card>)}
+    </div>
+  );
+};
+
+const MovementRow = ({ movement, name }: { movement: any; name: string }) => (
+  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 py-2 text-sm last:border-0">
+    <div><p className="font-medium">{bo(name)}</p><p className="text-xs text-muted-foreground">{bo(movement.reason)}{bo(" • ")}{bo(new Date(movement.created_at).toLocaleString())}</p></div>
+    <div className="text-right"><p className="font-semibold">{bo(movement.delta > 0 ? "+" : "")}{bo(movement.delta)} {bo(movement.movement_type === "in" ? <ArrowDown className="inline h-3 w-3" /> : <ArrowUp className="inline h-3 w-3" />)}</p><p className="text-xs text-muted-foreground">{bo(movement.previous_quantity)}{bo(" → ")}{bo(movement.new_quantity)}</p></div>
+  </div>
+);

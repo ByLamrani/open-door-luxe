@@ -15,7 +15,7 @@ import { shouldListAsAgent } from "@/lib/backofficeRules";
 /* ---------- Permission catalogues ---------- */
 export type Level = "none" | "view" | "manage";
 export const AGENT_SECTIONS: [string, string][] = [
-  ["overview", "Overview"], ["products", "Products"], ["payments", "Payments"], ["offers", "Special Offers"],
+  ["overview", "Overview"], ["products", "Products"], ["stock", "Stock"], ["payments", "Payments"], ["offers", "Special Offers"],
   ["orders", "Orders"], ["logistics", "Logistics"], ["users", "Users"], ["verification", "Verifications"],
   ["agents", "Agents"], ["history", "History"],
 ];
