@@ -761,7 +761,7 @@ const MovementRow = ({ movement, name }: { movement: any; name: string }) => (
 /* ---------------- Administration documents ---------------- */
 type PaperItem = { description: string; quantity: string; unitPrice: string };
 const PAPER_TYPES = ["Invoice", "Quotation", "Delivery slip", "Purchase order", "Certificate of authenticity"];
-const escapeHtml = (value: unknown) => String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+const escapeHtml = (value: unknown) => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
 export const AdminDocumentsPanel = ({ orders, format }: { orders: any[]; format: (n: number) => string }) => {
   const { toast } = useToast();
