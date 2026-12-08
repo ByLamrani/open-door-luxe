@@ -757,3 +757,146 @@ const MovementRow = ({ movement, name }: { movement: any; name: string }) => (
     <div className="text-right"><p className="font-semibold">{bo(movement.delta > 0 ? "+" : "")}{bo(movement.delta)} {bo(movement.movement_type === "in" ? <ArrowDown className="inline h-3 w-3" /> : <ArrowUp className="inline h-3 w-3" />)}</p><p className="text-xs text-muted-foreground">{bo(movement.previous_quantity)}{bo(" → ")}{bo(movement.new_quantity)}</p></div>
   </div>
 );
+
+/* ---------------- Administration documents ---------------- */
+type PaperItem = { description: string; quantity: string; unitPrice: string };
+const PAPER_TYPES = ["Invoice", "Quotation", "Delivery slip", "Purchase order", "Certificate of authenticity"];
+const escapeHtml = (value: unknown) => String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+
+export const AdminDocumentsPanel = ({ orders, format }: { orders: any[]; format: (n: number) => string }) => {
+  const { toast } = useToast();
+  const [company, setCompany] = useState<Record<string, string>>({ name: "Lamra Lux" });
+  const [orderId, setOrderId] = useState("");
+  const [draft, setDraft] = useState({ type: "Invoice", reference: `LL-${Date.now().toString().slice(-8)}`, date: new Date().toISOString().slice(0, 10), customer: "", email: "", phone: "", address: "", notes: "" });
+  const [items, setItems] = useState<PaperItem[]>([{ description: "", quantity: "1", unitPrice: "0" }]);
+  const total = items.reduce((sum, item) => sum + Number(item.quantity || 0) * Number(item.unitPrice || 0), 0);
+
+  useEffect(() => {
+    supabase.from("company_settings" as any).select("data").eq("id", 1).maybeSingle().then(({ data }) => {
+      const saved = (data as any)?.data;
+      if (saved && typeof saved === "object") setCompany(saved);
+    });
+  }, []);
+
+  const prefillOrder = (id: string) => {
+    setOrderId(id);
+    const order = orders.find((row) => row.id === id);
+    if (!order) return;
+    const shipping = order.shipping_info ?? {};
+    const buyerName = [shipping.firstName, shipping.lastName].filter(Boolean).join(" ") || shipping.fullName || shipping.name || "";
+    setDraft((current) => ({ ...current, reference: order.order_id || current.reference, customer: buyerName, email: shipping.email || "", phone: shipping.phone || "", address: [shipping.address, shipping.city, shipping.country].filter(Boolean).join(", ") }));
+    const orderItems = Array.isArray(order.items) ? order.items : [];
+    if (orderItems.length) setItems(orderItems.map((item: any) => ({ description: String(item.name || item.product_name || item.id || ""), quantity: String(item.quantity ?? 1), unitPrice: String(item.price ?? 0) })));
+  };
+
+  const printPaper = () => {
+    if (!draft.customer.trim() || !draft.reference.trim() || !items.some((item) => item.description.trim())) {
+      return toast({ title: bo("Add a reference, customer name and at least one item."), variant: "destructive" });
+    }
+    const printWindow = window.open("", "_blank");
+    if (!printWindow) return toast({ title: bo("Allow pop-ups to print this document."), variant: "destructive" });
+    const companyLines = [company.legal_name || company.name || "Lamra Lux", company.address, [company.city, company.country].filter(Boolean).join(", "), company.phone, company.email, company.website,
+      company.ice ? `ICE: ${company.ice}` : "", company.rc ? `RC: ${company.rc}` : "", company.if ? `IF: ${company.if}` : "", company.patente ? `Patente: ${company.patente}` : ""].filter(Boolean);
+    const itemRows = items.filter((item) => item.description.trim()).map((item) => `<tr><td>${escapeHtml(item.description)}</td><td>${escapeHtml(item.quantity)}</td><td>${escapeHtml(format(Number(item.unitPrice || 0)))}</td><td>${escapeHtml(format(Number(item.quantity || 0) * Number(item.unitPrice || 0)))}</td></tr>`).join("");
+    const companyMarkup = companyLines.map((line) => `<div>${escapeHtml(line)}</div>`).join("");
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(draft.type)} ${escapeHtml(draft.reference)}</title><style>body{font-family:Georgia,serif;color:#111;margin:42px}header{display:flex;justify-content:space-between;border-bottom:2px solid #111;padding-bottom:18px}.brand{font-size:23px;font-weight:bold}.meta{text-align:right}h1{font-size:28px;margin:34px 0 8px}section{margin:22px 0}table{width:100%;border-collapse:collapse;margin-top:24px}th,td{text-align:left;padding:10px;border-bottom:1px solid #ccc}th{font-size:11px;text-transform:uppercase}.total{text-align:right;font-size:20px;font-weight:bold;margin-top:18px}.notes{white-space:pre-wrap;margin-top:28px}.signature{margin-top:90px;display:flex;justify-content:space-between}@media print{body{margin:18mm}}</style></head><body><header><div><div class="brand">LAMRA LUX</div>${companyMarkup}</div><div class="meta"><div>${escapeHtml(draft.reference)}</div><div>${escapeHtml(draft.date)}</div></div></header><h1>${escapeHtml(draft.type)}</h1><section><strong>${escapeHtml(draft.customer)}</strong><div>${escapeHtml(draft.email)}</div><div>${escapeHtml(draft.phone)}</div><div>${escapeHtml(draft.address)}</div></section><table><thead><tr><th>Description</th><th>Quantity</th><th>Unit price</th><th>Amount</th></tr></thead><tbody>${itemRows}</tbody></table><div class="total">Total: ${escapeHtml(format(total))}</div>${draft.notes ? `<div class="notes">${escapeHtml(draft.notes)}</div>` : ""}<div class="signature"><span>Authorized signature</span><span>Customer signature</span></div><script>window.addEventListener('load',()=>setTimeout(()=>window.print(),300));</script></body></html>`;
+    printWindow.document.open();
+    printWindow.document.write(html);
+    printWindow.document.close();
+  };
+
+  return (
+    <div className="space-y-5">
+      <Card>
+        <CardHeader><CardTitle className="flex items-center gap-2"><FileText className="h-5 w-5" />{bo("Documents & invoices")}</CardTitle></CardHeader>
+        <CardContent className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1"><Label>{bo("Document type")}</Label><select className={selectCls} value={draft.type} onChange={(event) => setDraft({ ...draft, type: event.target.value })}>{bo(PAPER_TYPES.map((type) => <option key={type}>{bo(type)}</option>))}</select></div>
+          <div className="space-y-1"><Label>{bo("Prefill from an order")}</Label><select className={selectCls} value={orderId} onChange={(event) => prefillOrder(event.target.value)}><option value="">{bo("Choose an order (optional)")}</option>{bo(orders.map((order) => <option key={order.id} value={order.id}>{bo(order.order_id)}{bo(" — ")}{bo(order.status)}</option>))}</select></div>
+          <div className="space-y-1"><Label>{bo("Reference")}</Label><Input value={draft.reference} onChange={(event) => setDraft({ ...draft, reference: event.target.value })} /></div>
+          <div className="space-y-1"><Label>{bo("Document date")}</Label><Input type="date" value={draft.date} onChange={(event) => setDraft({ ...draft, date: event.target.value })} /></div>
+          <div className="space-y-1"><Label>{bo("Customer name")}</Label><Input value={draft.customer} onChange={(event) => setDraft({ ...draft, customer: event.target.value })} /></div>
+          <div className="space-y-1"><Label>{bo("Customer email")}</Label><Input type="email" value={draft.email} onChange={(event) => setDraft({ ...draft, email: event.target.value })} /></div>
+          <div className="space-y-1"><Label>{bo("Customer phone")}</Label><Input value={draft.phone} onChange={(event) => setDraft({ ...draft, phone: event.target.value })} /></div>
+          <div className="space-y-1"><Label>{bo("Customer address")}</Label><Input value={draft.address} onChange={(event) => setDraft({ ...draft, address: event.target.value })} /></div>
+          <div className="sm:col-span-2 space-y-2">
+            <Label>{bo("Line items")}</Label>
+            {bo(items.map((item, index) => <div key={index} className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_100px_140px_auto]">
+              <Input aria-label={bo("Item description")} placeholder={bo("Item description")} value={item.description} onChange={(event) => setItems(items.map((row, i) => i === index ? { ...row, description: event.target.value } : row))} />
+              <Input aria-label={bo("Quantity")} type="number" min="1" value={item.quantity} onChange={(event) => setItems(items.map((row, i) => i === index ? { ...row, quantity: event.target.value } : row))} />
+              <Input aria-label={bo("Unit price")} type="number" min="0" value={item.unitPrice} onChange={(event) => setItems(items.map((row, i) => i === index ? { ...row, unitPrice: event.target.value } : row))} />
+              <Button type="button" variant="ghost" size="icon" aria-label={bo("Remove line item")} disabled={items.length === 1} onClick={() => setItems(items.filter((_, i) => i !== index))}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+            </div>))}
+            <div className="flex flex-wrap items-center justify-between gap-3"><Button type="button" variant="outline" size="sm" onClick={() => setItems([...items, { description: "", quantity: "1", unitPrice: "0" }])}><Plus className="mr-1 h-4 w-4" />{bo("Add line")}</Button><span className="font-semibold">{bo("Total: ")}{bo(format(total))}</span></div>
+          </div>
+          <div className="sm:col-span-2 space-y-1"><Label>{bo("Notes and terms")}</Label><Textarea value={draft.notes} onChange={(event) => setDraft({ ...draft, notes: event.target.value })} /></div>
+          <Button onClick={printPaper} className="sm:col-span-2"><Printer className="mr-2 h-4 w-4" />{bo("Print / save as PDF")}</Button>
+        </CardContent>
+      </Card>
+      <p className="text-xs text-muted-foreground">{bo("Company identity and legal details are taken from the Company section. Use the print dialog to print or save a PDF.")}</p>
+    </div>
+  );
+};
+
+/* ---------------- Salary register (shared with Expenses) ---------------- */
+export const AdminSalariesPanel = ({ format }: { format: (n: number) => string }) => {
+  const { toast } = useToast();
+  const today = new Date();
+  const [rows, setRows] = useState<any[]>([]);
+  const [form, setForm] = useState({ employee: "", period: today.toLocaleString(undefined, { month: "long", year: "numeric" }), amount: "", method: "Bank transfer", paidOn: today.toISOString().slice(0, 10), notes: "" });
+  const load = async () => {
+    const { data, error } = await supabase.from("expenses" as any).select("*").eq("category", "Salaries").order("spent_on", { ascending: false });
+    if (error) return toast({ title: bo("Could not load salary payments"), description: error.message, variant: "destructive" });
+    setRows((data as any[]) ?? []);
+  };
+  useEffect(() => { void load(); }, []);
+  const current = new Date();
+  const amountFor = (predicate: (date: Date) => boolean) => rows.filter((row) => predicate(new Date(`${row.spent_on}T00:00:00`))).reduce((sum, row) => sum + Number(row.amount || 0), 0);
+  const monthTotal = amountFor((date) => date.getFullYear() === current.getFullYear() && date.getMonth() === current.getMonth());
+  const yearTotal = amountFor((date) => date.getFullYear() === current.getFullYear());
+  const allTotal = rows.reduce((sum, row) => sum + Number(row.amount || 0), 0);
+  const addPayment = async () => {
+    if (!form.employee.trim() || !form.period.trim() || !form.amount || !form.paidOn) return toast({ title: bo("Employee, period, amount and date are required"), variant: "destructive" });
+    const amount = Number(form.amount);
+    if (!Number.isFinite(amount) || amount <= 0) return toast({ title: bo("Amount must be greater than zero"), variant: "destructive" });
+    const { data: auth } = await supabase.auth.getUser();
+    const notes = [`Pay period: ${sanitizeText(form.period, 80)}`, `Payment method: ${form.method}`, sanitizeText(form.notes, 500)].filter(Boolean).join(" • ");
+    const { error } = await supabase.from("expenses" as any).insert({
+      category: "Salaries", label: `Salary — ${sanitizeText(form.employee, 120)}`, amount,
+      spent_on: form.paidOn, notes, created_by: auth.user?.id ?? null,
+    } as any);
+    if (error) return toast({ title: bo("Could not record salary"), description: error.message, variant: "destructive" });
+    await logAudit("salary.create", { entity: "expenses", details: { amount, employee: form.employee } });
+    toast({ title: bo("Salary payment recorded") });
+    setForm({ ...form, employee: "", amount: "", notes: "" });
+    await load();
+  };
+  const Stat = ({ label, value }: { label: string; value: number }) => <Card><CardContent className="pt-5"><p className="text-xs uppercase tracking-wide text-muted-foreground">{bo(label)}</p><p className="mt-1 text-xl font-bold">{bo(format(value))}</p></CardContent></Card>;
+
+  return (
+    <div className="space-y-5">
+      <div className="grid gap-3 sm:grid-cols-3"><Stat label="Paid this month" value={monthTotal} /><Stat label="Paid this year" value={yearTotal} /><Stat label="Paid all time" value={allTotal} /></div>
+      <Card>
+        <CardHeader><CardTitle>{bo("Record a salary payment")}</CardTitle></CardHeader>
+        <CardContent className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1"><Label>{bo("Employee")}</Label><Input value={form.employee} onChange={(event) => setForm({ ...form, employee: event.target.value })} /></div>
+          <div className="space-y-1"><Label>{bo("Pay period")}</Label><Input value={form.period} onChange={(event) => setForm({ ...form, period: event.target.value })} /></div>
+          <div className="space-y-1"><Label>{bo("Amount")}</Label><Input type="number" min="0" value={form.amount} onChange={(event) => setForm({ ...form, amount: event.target.value })} /></div>
+          <div className="space-y-1"><Label>{bo("Payment method")}</Label><select className={selectCls} value={form.method} onChange={(event) => setForm({ ...form, method: event.target.value })}>{bo(["Bank transfer", "Cash", "Check"].map((method) => <option key={method}>{bo(method)}</option>))}</select></div>
+          <div className="space-y-1"><Label>{bo("Payment date")}</Label><Input type="date" value={form.paidOn} onChange={(event) => setForm({ ...form, paidOn: event.target.value })} /></div>
+          <div className="space-y-1"><Label>{bo("Internal notes")}</Label><Input value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} /></div>
+          <Button onClick={addPayment} className="sm:col-span-2"><Plus className="mr-2 h-4 w-4" />{bo("Record salary")}</Button>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader><CardTitle>{bo("Salary payments (from Expenses)")}</CardTitle></CardHeader>
+        <CardContent className="space-y-2">
+          {bo(rows.map((row) => <div key={row.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 py-2 last:border-0">
+            <div><p className="font-medium">{bo(row.label)}</p><p className="text-xs text-muted-foreground">{bo(row.spent_on)}{bo(row.notes ? ` • ${row.notes}` : "")}</p></div>
+            <span className="font-semibold">{bo(format(Number(row.amount)))}</span>
+          </div>))}
+          {bo(rows.length === 0 && <p className="text-sm text-muted-foreground">{bo("No salary payments recorded.")}</p>)}
+        </CardContent>
+      </Card>
+    </div>
+  );
+};

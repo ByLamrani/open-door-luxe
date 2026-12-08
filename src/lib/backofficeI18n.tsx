@@ -351,6 +351,41 @@ Object.assign(FR, {
   "e.g. Salary — Fatima, October": "ex. Salaire — Fatima, octobre"
 });
 
+Object.assign(FR, {
+  "Stock": "Stock", "Stock overview": "Aperçu du stock", "Inventory": "Inventaire", "Low stock": "Stock faible",
+  "Movements": "Mouvements", "Products tracked": "Produits suivis", "Units in stock": "Unités en stock",
+  "Stock cost value": "Valeur d'achat du stock", "Retail value": "Valeur de vente", "Low-stock items": "Articles en stock faible",
+  "Low-stock items (quantity ≤ 5)": "Articles en stock faible (quantité ≤ 5)", "At or below 5 units": "5 unités ou moins",
+  "Out of stock": "En rupture", "Products with zero units": "Produits sans stock", "Recent stock movements": "Mouvements récents du stock",
+  "Inventory (": "Inventaire (", "Product": "Produit", "Quantity": "Quantité", "Buying price": "Prix d'achat",
+  "Selling price": "Prix de vente", "Margin per item": "Marge par article", "Stock value": "Valeur du stock",
+  "Decrease stock": "Diminuer le stock", "Increase stock": "Augmenter le stock", "Restock +5": "Réapprovisionner +5",
+  "Stock movements": "Mouvements du stock", "Stock by category": "Stock par catégorie", "initial_stock": "Stock initial",
+  "inventory_adjustment": "Ajustement du stock", "No stock movements yet.": "Aucun mouvement de stock.",
+  "No low-stock products.": "Aucun produit en stock faible.", "No stock set for products yet.": "Aucun stock défini pour les produits.",
+  "No products found.": "Aucun produit trouvé.", "Could not load stock movements": "Impossible de charger les mouvements du stock",
+  "Enter a valid stock quantity": "Saisissez une quantité valide", "Could not update stock": "Impossible de mettre à jour le stock",
+  "Documents & invoices": "Documents et factures", "Document type": "Type de document", "Invoice": "Facture",
+  "Quotation": "Devis", "Delivery slip": "Bon de livraison", "Purchase order": "Bon de commande",
+  "Certificate of authenticity": "Certificat d'authenticité", "Prefill from an order": "Préremplir depuis une commande",
+  "Choose an order (optional)": "Choisir une commande (facultatif)", "Reference": "Référence", "Document date": "Date du document",
+  "Customer name": "Nom du client", "Customer email": "E-mail du client", "Customer phone": "Téléphone du client",
+  "Customer address": "Adresse du client", "Line items": "Lignes de produits", "Item description": "Description de l'article",
+  "Unit price": "Prix unitaire", "Remove line item": "Supprimer la ligne", "Add line": "Ajouter une ligne",
+  "Notes and terms": "Notes et conditions", "Print / save as PDF": "Imprimer / enregistrer en PDF",
+  "Add a reference, customer name and at least one item.": "Ajoutez une référence, le nom du client et au moins un article.",
+  "Allow pop-ups to print this document.": "Autorisez les fenêtres contextuelles pour imprimer ce document.",
+  "Company identity and legal details are taken from the Company section. Use the print dialog to print or save a PDF.": "Les informations légales proviennent de la section Société. Utilisez la fenêtre d'impression pour imprimer ou enregistrer un PDF.",
+  "Full access": "Accès complet", "Orders already received by customers cannot be cancelled.": "Les commandes déjà reçues par les clients ne peuvent pas être annulées.",
+  "Salaries": "Salaires", "Paid this month": "Payé ce mois-ci", "Paid this year": "Payé cette année", "Paid all time": "Payé au total",
+  "Record a salary payment": "Enregistrer un paiement de salaire", "Employee": "Employé", "Pay period": "Période de paie",
+  "Payment method": "Mode de paiement", "Bank transfer": "Virement bancaire", "Cash": "Espèces", "Check": "Chèque",
+  "Payment date": "Date du paiement", "Salary payment recorded": "Paiement du salaire enregistré", "Could not load salary payments": "Impossible de charger les paiements de salaire",
+  "Could not record salary": "Impossible d'enregistrer le salaire", "Employee, period, amount and date are required": "Employé, période, montant et date sont obligatoires",
+  "Amount must be greater than zero": "Le montant doit être supérieur à zéro", "Record salary": "Enregistrer le salaire",
+  "Salary payments (from Expenses)": "Paiements de salaires (depuis les dépenses)", "No salary payments recorded.": "Aucun paiement de salaire enregistré."
+});
+
 const KEY = "lamralux_bo_lang";
 export type BoLang = "en" | "fr";
 const listeners = new Set<() => void>();
