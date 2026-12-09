@@ -13,3 +13,11 @@
 - [ ] Add the BackOffice Stock dashboard, inventory adjustments, category views, and movement history.
 - [ ] Add Administration documents and a salary ledger synchronized with Expenses.
 - [ ] Review the remaining project roadmap tasks and complete the ones that do not require user input or credentials.
+- [ ] Publish active Special Offers in the storefront, make offers and offer products navigable, and show applied discounts.
+- [ ] Keep guest order tracking status-only and present clear guest progress without exposing customer details.
+- [ ] Align received/paid order status with completed fulfillment, lock earlier steps, and show in-transit shipments in Logistics.
+- [ ] Treat courier cost as included in item pricing for customer totals while retaining accurate logistics cost reporting.
+- [ ] Use cryptographically random LX-prefixed order codes.
+- [ ] Replace one-click low-stock restocking with a manual restock form that records quantity and item-related details.
+- [ ] Add the Lamra Lux mark and customer contact details to polished printable invoices and quotations.
+- [ ] Verify delivery company details navigation and finish browser, test, and build checks.

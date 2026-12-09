@@ -5,3 +5,8 @@
 - Public tracking uses a validated read-only lookup: guests receive status only, while owners and admins retain scoped order access.
 - Edge Functions keep reusable authentication, pricing, and input-validation rules in `supabase/functions/_shared` and cover them with Deno tests.
 - Stock movements are recorded by a database trigger on inventory quantity changes; the BackOffice uses this ledger for its admin-only movement history.
+- Storefront offer matching and effective sale prices come from one shared helper so offer pages, product cards, product details, and cart entry agree.
+- Guest order tracking remains a status-only view; detailed customer information is available only to the authenticated order owner or BackOffice.
+- A received order is terminal for fulfillment controls; the stored order status must reconcile to a completed pipeline rather than restarting at confirmation.
+- Order references are generated with browser cryptographic randomness and the stable `LX-` prefix; timestamps are not the source of uniqueness.
+- Courier costs stay in the internal order/logistics cost ledger and are not added as a second customer charge when product prices already include delivery.
