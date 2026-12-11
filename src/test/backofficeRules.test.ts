@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canAdvanceFulfillment, canAdvanceFulfillmentStep, isOrderCancellationAllowed, isOwnerProfile, shouldListAsAgent } from "@/lib/backofficeRules";
+import { canAdvanceFulfillment, canAdvanceFulfillmentStep, canChangeOrderStatus, isOrderCancellationAllowed, isOwnerProfile, isReceivedAndPaid, resolveFulfillmentStage, shouldListAsAgent } from "@/lib/backofficeRules";
 
 describe("BackOffice requirements", () => {
   it("allows an unavailable fulfillment check with a recorded reason", () => {
@@ -23,5 +23,17 @@ describe("BackOffice requirements", () => {
     expect(isOrderCancellationAllowed("received")).toBe(false);
     expect(isOrderCancellationAllowed("delivered")).toBe(false);
     expect(isOrderCancellationAllowed("processing")).toBe(true);
+  });
+
+  it("locks a received and paid order and reconciles its fulfillment process", () => {
+    const order = { status: "received", payment_method: "cod", cod_settled: true, due_on_delivery: 0 };
+    expect(isReceivedAndPaid(order)).toBe(true);
+    expect(canChangeOrderStatus(order, "processing")).toBe(false);
+    expect(canChangeOrderStatus(order, "received")).toBe(true);
+    expect(resolveFulfillmentStage("received", "confirm")).toBe("done");
+  });
+
+  it("does not lock an unpaid COD order just because it is marked received", () => {
+    expect(isReceivedAndPaid({ status: "received", payment_method: "cod", cod_settled: false, due_on_delivery: 250 })).toBe(false);
   });
 });
